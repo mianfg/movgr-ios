@@ -116,6 +116,7 @@ final class AppSettings {
         static let homeListOrder = "movgr.homeListOrder"
         static let mapLayers = "movgr.mapLayers"
         static let ctagrEnabled = "movgr.ctagrEnabled"
+        static let urbanBusEnabled = "movgr.urbanBusEnabled"
         static let favoriteCtagrStops = "movgr.favoriteCtagrStops"
         static let preferredCtagrLines = "movgr.preferredCtagrLines"
     }
@@ -189,6 +190,22 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(ctagrEnabled, forKey: Keys.ctagrEnabled) }
     }
 
+    /// Urban bus layer (map pins, lines, search). Consorcio and urban can each be switched off, never both.
+    var urbanBusEnabled: Bool {
+        didSet { UserDefaults.standard.set(urbanBusEnabled, forKey: Keys.urbanBusEnabled) }
+    }
+
+    /// Flip a bus layer from the map chips, keeping at least one layer on so the map is never empty.
+    func toggleBusLayer(consorcio: Bool) {
+        if consorcio {
+            if ctagrEnabled && !urbanBusEnabled { urbanBusEnabled = true }
+            ctagrEnabled.toggle()
+        } else {
+            if urbanBusEnabled && !ctagrEnabled { ctagrEnabled = true }
+            urbanBusEnabled.toggle()
+        }
+    }
+
     var favoriteCtagrStops: [ParadaCtagr] {
         didSet { saveCtagrFavorites() }
     }
@@ -239,7 +256,13 @@ final class AppSettings {
         } else {
             favoriteCtagrStops = []
         }
-        ctagrEnabled = UserDefaults.standard.bool(forKey: Keys.ctagrEnabled)
+        // On by default: the Consorcio is a first-class network, with its own chip on the map.
+        ctagrEnabled = UserDefaults.standard.object(forKey: Keys.ctagrEnabled) == nil
+            ? true
+            : UserDefaults.standard.bool(forKey: Keys.ctagrEnabled)
+        urbanBusEnabled = UserDefaults.standard.object(forKey: Keys.urbanBusEnabled) == nil
+            ? true
+            : UserDefaults.standard.bool(forKey: Keys.urbanBusEnabled)
         preferredCtagrLines = UserDefaults.standard.dictionary(forKey: Keys.preferredCtagrLines) as? [String: String] ?? [:]
         if UserDefaults.standard.object(forKey: Keys.liveActivityEnabled) == nil {
             liveActivityEnabled = true

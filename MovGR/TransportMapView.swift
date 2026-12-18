@@ -11,7 +11,9 @@ struct TransportMapView: View {
     var favoriteMetroIds: Set<String> = []
     var favoriteCtagrIds: Set<String> = []
     var favoritesOnly = false
+    var showUrbanBus = true
     var showCtagr = false
+    var liveVehicles: [VehiculoCtagr] = []
     @Binding var selectedStop: SelectedStop?
     @Binding var position: MapCameraPosition
     var mapKit: MapKitBridge
@@ -30,12 +32,14 @@ struct TransportMapView: View {
             }
 
             if kind == .bus {
-                ForEach(visibleBusPolylines) { line in
-                    MapPolyline(coordinates: line.points)
-                        .stroke(
-                            Color(hex: line.colorHex, fallback: .gray).opacity(line.opacity),
-                            style: StrokeStyle(lineWidth: line.lineWidth, lineCap: .round, lineJoin: .round)
-                        )
+                if showUrbanBus {
+                    ForEach(visibleBusPolylines) { line in
+                        MapPolyline(coordinates: line.points)
+                            .stroke(
+                                Color(hex: line.colorHex, fallback: .gray).opacity(line.opacity),
+                                style: StrokeStyle(lineWidth: line.lineWidth, lineCap: .round, lineJoin: .round)
+                            )
+                    }
                 }
                 if showCtagr {
                     ForEach(visibleCtagrPolylines) { line in
@@ -50,6 +54,18 @@ struct TransportMapView: View {
                 ForEach(Array(metro.shapes.enumerated()), id: \.offset) { _, shape in
                     MapPolyline(coordinates: shape.points.map(\.coordinate))
                         .stroke(BrandColor.metro.opacity(0.9), lineWidth: 4)
+                }
+            }
+
+            ForEach(Array(liveVehicles.enumerated()), id: \.offset) { _, vehicle in
+                if let lat = vehicle.lat, let lon = vehicle.lon {
+                    Annotation(
+                        "Autobús línea \(LineaCtagr.displayCode(for: vehicle.linea))",
+                        coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                        anchor: .center
+                    ) {
+                        CtagrBusMarker(code: LineaCtagr.displayCode(for: vehicle.linea))
+                    }
                 }
             }
 
@@ -132,7 +148,9 @@ struct TransportMapView: View {
         case .metro:
             items.append(contentsOf: metroItems)
         case .bus:
-            items.append(contentsOf: busItems)
+            if showUrbanBus {
+                items.append(contentsOf: busItems)
+            }
             if showCtagr {
                 items.append(contentsOf: ctagrItems)
             }
@@ -288,8 +306,10 @@ struct TransportMapView: View {
                     id: "ctagr-\(line.id)-\(index)",
                     points: shape.points.map(\.coordinate),
                     colorHex: "15803d",
-                    opacity: selectedLines.isEmpty ? 0.45 : (highlighted ? 0.95 : 0.08),
-                    lineWidth: selectedLines.isEmpty ? 2.5 : (highlighted ? 5 : 1.5)
+                    // Overview: a faint hint of coverage so 75 lines never bury the urban network.
+                    // With a stop selected, only its lines come forward.
+                    opacity: selectedLines.isEmpty ? 0.16 : (highlighted ? 0.95 : 0.05),
+                    lineWidth: selectedLines.isEmpty ? 1.5 : (highlighted ? 4.5 : 1)
                 )
             }
         }
@@ -408,32 +428,36 @@ private struct StopDot: View {
         return favorite ? 14 : 10
     }
 
+    /// Urban stops are circles; Consorcio stops are rounded squares, so the two networks never rely on colour alone.
+    private var pinShape: AnyInsettableShape {
+        kind == .ctagr
+            ? AnyInsettableShape(RoundedRectangle(cornerRadius: dotSize * 0.3, style: .continuous))
+            : AnyInsettableShape(Circle())
+    }
+
     var body: some View {
         ZStack {
             if selected {
-                Circle()
+                pinShape
                     .fill(color.opacity(0.25))
                     .frame(width: 28, height: 28)
             }
-            Circle()
-                .fill(kind == .ctagr && !selected ? Color.white : color)
+            pinShape
+                .fill(color)
                 .frame(width: dotSize, height: dotSize)
                 .overlay {
-                    Circle().strokeBorder(
-                        kind == .ctagr && !selected ? color : Color.white,
-                        lineWidth: selected ? 3 : (kind == .ctagr ? 1.5 : 1)
-                    )
+                    pinShape.strokeBorder(Color.white, lineWidth: selected ? 3 : 1.5)
                 }
                 .shadow(color: selected ? color.opacity(0.6) : .clear, radius: 6)
                 .opacity(dimmed ? 0.28 : 1)
             if favorite {
                 Image(systemName: "star.fill")
                     .font(.system(size: selected ? 8 : 7, weight: .bold))
-                    .foregroundStyle(kind == .ctagr && !selected ? color : Color.white)
+                    .foregroundStyle(Color.white)
             }
         }
         .frame(width: 28, height: 28)
-        .contentShape(Circle())
+        .contentShape(Rectangle())
     }
 }
 
@@ -490,5 +514,62 @@ private struct HeadingCone: Shape {
         )
         path.closeSubpath()
         return path
+    }
+}
+
+/// Type-erased `InsettableShape` so a pin can switch between circle and rounded square.
+struct AnyInsettableShape: InsettableShape {
+    private let pathBuilder: @Sendable (CGRect) -> Path
+    private let insetBuilder: @Sendable (CGFloat) -> AnyInsettableShape
+
+    init<S: InsettableShape>(_ shape: S) {
+        pathBuilder = { shape.path(in: $0) }
+        insetBuilder = { AnyInsettableShape(shape.inset(by: $0)) }
+    }
+
+    func path(in rect: CGRect) -> Path { pathBuilder(rect) }
+    func inset(by amount: CGFloat) -> AnyInsettableShape { insetBuilder(amount) }
+}
+
+/// A Consorcio bus with live GPS: rounded square + bus glyph + line code, pulsing softly.
+struct CtagrBusMarker: View {
+    var code: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(BrandColor.ctagr.opacity(0.28))
+                    .frame(width: 40, height: 40)
+                    .scaleEffect(pulse ? 1.18 : 0.92)
+                    .opacity(pulse ? 0 : 1)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(BrandColor.ctagr)
+                    .frame(width: 30, height: 30)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(.white, lineWidth: 2)
+                    }
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                Image(systemName: "bus.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            Text(code)
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(BrandColor.ctagr, in: Capsule())
+                .overlay { Capsule().strokeBorder(.white, lineWidth: 1) }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

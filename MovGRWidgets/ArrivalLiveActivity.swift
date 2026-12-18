@@ -99,7 +99,7 @@ private struct LockScreenArrivalView: View {
     var state: ArrivalActivityAttributes.ContentState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
                 Group {
                     if state.kind == .metro {
@@ -116,10 +116,13 @@ private struct LockScreenArrivalView: View {
                 Text(state.stopName)
                     .font(.headline)
                     .lineLimit(1)
-                Spacer()
+                Spacer(minLength: 4)
                 Text(lockStatus(state))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(state.isOnline ? Color(hex: "10b981") : .yellow)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
 
             if state.kind == .metro {
@@ -206,40 +209,73 @@ private struct MetroPills: View {
     }
 }
 
+/// Arrivals as a vertical list: one line per bus line, so nothing can overflow sideways however many buses there are.
+/// Each row gives its time tags the space left after the badge and subtitle, dropping the last ones before clipping.
 private struct BusCompactRow: View {
     var rows: [ArrivalRow]
     var isOnline = true
     var maxTimes = 3
+    var rowSpacing: CGFloat = 6
 
     var body: some View {
-        HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: rowSpacing) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: 6) {
-                    LineBadgeView(id: row.badge, colorHex: row.colorHex, textColorHex: row.textColorHex, size: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            ForEach(Array(row.allMinutes.prefix(maxTimes).enumerated()), id: \.offset) { index, minutes in
-                                TimeTag(
-                                    minutes: minutes,
-                                    eta: index < row.allETAs.count ? row.allETAs[index] : nil,
-                                    isOnline: isOnline,
-                                    compact: true
-                                )
-                            }
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        if row.title.contains(":") {
-                            Text(row.title)
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .fixedSize(horizontal: true, vertical: false)
+                BusArrivalLine(row: row, isOnline: isOnline, maxTimes: maxTimes)
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct BusArrivalLine: View {
+    var row: ArrivalRow
+    var isOnline: Bool
+    var maxTimes: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            LineBadgeView(id: row.badge, colorHex: row.colorHex, textColorHex: row.textColorHex, size: 22)
+                .frame(width: 44, alignment: .leading)
+            if let subtitle {
+                HStack(spacing: 3) {
+                    if row.title.contains("en ruta") {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(BrandColor.ctagrAccent)
+                    }
+                    Text(subtitle)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            Spacer(minLength: 6)
+            ViewThatFits(in: .horizontal) {
+                times(min(3, maxTimes))
+                times(min(2, maxTimes))
+                times(1)
+            }
+        }
+        .frame(minHeight: 26)
+    }
+
+    private var subtitle: String? {
+        row.title.contains(":") ? row.title : nil
+    }
+
+    private func times(_ count: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(row.allMinutes.prefix(count).enumerated()), id: \.offset) { index, minutes in
+                TimeTag(
+                    minutes: minutes,
+                    eta: index < row.allETAs.count ? row.allETAs[index] : nil,
+                    isOnline: isOnline,
+                    compact: true
+                )
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 

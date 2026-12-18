@@ -53,6 +53,12 @@ struct MapHomeView: View {
         return nil
     }
 
+    /// GPS buses of the selected Consorcio stop, drawn on the map next to its pins.
+    private var liveCtagrVehicles: [VehiculoCtagr] {
+        guard let stop = selectedCtagr, let arrivals = ctagrArrivals, arrivals.parada.id == stop.id else { return [] }
+        return CtagrMerger.freshVehicles(arrivals.vehiculos)
+    }
+
     private var selectedCtagr: ParadaCtagr? {
         if case .ctagr(let stop) = selectedStop { return stop }
         return nil
@@ -72,7 +78,9 @@ struct MapHomeView: View {
             favoriteMetroIds: settings.favoriteMetroIds,
             favoriteCtagrIds: settings.favoriteCtagrIds,
             favoritesOnly: settings.mapFavoritesOnly,
+            showUrbanBus: settings.urbanBusEnabled,
             showCtagr: settings.ctagrEnabled,
+            liveVehicles: liveCtagrVehicles,
             selectedStop: $selectedStop,
             position: $position,
             mapKit: mapKit,
@@ -248,6 +256,17 @@ struct MapHomeView: View {
     }
 
     private var topBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            topControls
+            if kind == .bus {
+                MapLayerChips(settings: settings)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: kind)
+    }
+
+    private var topControls: some View {
         HStack(spacing: 10) {
             TransportModePicker(
                 kind: $kind,
@@ -287,21 +306,6 @@ struct MapHomeView: View {
         HStack(spacing: 10) {
             Spacer(minLength: 0)
                 .allowsHitTesting(false)
-
-            if kind == .bus {
-                Button {
-                    withAnimation(.smooth) {
-                        settings.ctagrEnabled.toggle()
-                    }
-                } label: {
-                    Image(systemName: "bus.doubledecker.fill")
-                        .foregroundStyle(settings.ctagrEnabled ? BrandColor.ctagr : Color.primary)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel(settings.ctagrEnabled ? "Ocultar Consorcio" : "Mostrar Consorcio")
-            }
 
             Button {
                 withAnimation(.smooth) {
@@ -373,11 +377,12 @@ struct MapHomeView: View {
         )
     }
 
-    private var ctagrPanel: CtagrLineView {
-        CtagrLineView(
+    private var ctagrPanel: CtagrArrivalsView {
+        CtagrArrivalsView(
             settings: settings,
             selected: selectedCtagr,
             arrivals: ctagrArrivals,
+            shapes: Dictionary(store.ctagrLineDetails.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
             isLoading: ctagrLoading,
             isOnline: ctagrOnline,
             onSearch: {
@@ -659,7 +664,7 @@ struct MapHomeView: View {
         let coords: [CLLocationCoordinate2D]
         switch kind {
         case .bus:
-            var next = settings.favoriteBusStops.compactMap(\.coordinate)
+            var next = settings.urbanBusEnabled ? settings.favoriteBusStops.compactMap(\.coordinate) : []
             if settings.ctagrEnabled {
                 next.append(contentsOf: settings.favoriteCtagrStops.compactMap(\.coordinate))
             }

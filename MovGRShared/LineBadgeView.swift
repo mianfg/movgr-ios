@@ -6,15 +6,47 @@ public struct LineBadgeView: View {
     public var colorHex: String?
     public var textColorHex: String?
     public var size: CGFloat = 32
+    private var forceConsorcio = false
 
-    public init(id: String, colorHex: String? = nil, textColorHex: String? = nil, size: CGFloat = 32) {
+    public init(id: String, colorHex: String? = nil, textColorHex: String? = nil, size: CGFloat = 32, consorcio: Bool = false) {
         self.id = id
         self.colorHex = colorHex
         self.textColorHex = textColorHex
         self.size = size
+        self.forceConsorcio = consorcio
+    }
+
+    /// The API describes Consorcio lines as white with green text; the Live Activity only carries those colours,
+    /// so recognise them here and every surface (list, lock screen) shows the same badge.
+    private var consorcio: Bool {
+        forceConsorcio
+            || ((colorHex ?? "").uppercased() == "FFFFFF" && (textColorHex ?? "").lowercased() == "15803d")
     }
 
     public var body: some View {
+        if consorcio { consorcioBody } else { urbanBody }
+    }
+
+    /// Consorcio lines: always a rounded square with the public code ("245", "117M"), never a circle.
+    private var consorcioBody: some View {
+        let code = LineaCtagr.displayCode(for: id)
+        let fontSize: CGFloat = size < 22 ? 11 : (size < 28 ? 13 : 15)
+        let width = max(size * 1.1, CGFloat(code.count) * fontSize * 0.66 + (size < 28 ? 8 : 14))
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        return Text(code)
+            .font(.system(size: fontSize, weight: .heavy, design: .rounded))
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+            .foregroundStyle(.white)
+            .frame(width: width, height: size)
+            .background(BrandColor.ctagr, in: shape)
+            .overlay { shape.strokeBorder(.white.opacity(0.28), lineWidth: 1) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Línea \(code)")
+    }
+
+    @ViewBuilder
+    private var urbanBody: some View {
         let cleaned = (colorHex ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "#"))
             .uppercased()

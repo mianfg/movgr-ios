@@ -509,7 +509,7 @@ struct SettingsView: View {
                 Section("Consorcio metropolitano") {
                     Toggle("Mostrar líneas del Consorcio", isOn: $settings.ctagrEnabled)
                         .tint(BrandColor.ctagr)
-                    Text("Paradas interurbanas (0124, 0245…) en el mapa de bus, en la búsqueda y en la pantalla de bloqueo. Si molestan, apágalo aquí o con el icono de autobús de dos pisos.")
+                    Text("Paradas y líneas interurbanas en el mapa de bus, la búsqueda y la pantalla de bloqueo. También puedes activarlas o desactivarlas con los botones Urbano y Consorcio sobre el mapa.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
