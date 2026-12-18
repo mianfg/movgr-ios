@@ -40,7 +40,7 @@ struct CtagrArrivalsView: View {
                     CtagrMark()
                     title
                     Spacer(minLength: 8)
-                    summary
+                    BusNetworksMenu(settings: settings)
                     CtagrLegendButton()
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -50,7 +50,7 @@ struct CtagrArrivalsView: View {
                         Spacer(minLength: 8)
                         CtagrLegendButton()
                     }
-                    summary
+                    BusNetworksMenu(settings: settings)
                 }
             }
             .padding(.top, 2)
@@ -132,6 +132,10 @@ struct CtagrArrivalsView: View {
                     ForEach(CtagrArrivalsMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+            }
+            if mode == .next, selected != nil, arrivals != nil {
+                summary
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             listBody
         }

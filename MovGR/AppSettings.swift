@@ -118,6 +118,7 @@ final class AppSettings {
         static let ctagrEnabled = "movgr.ctagrEnabled"
         static let urbanBusEnabled = "movgr.urbanBusEnabled"
         static let layerTipSeen = "movgr.layerTipSeen"
+        static let ctagrLinesVisible = "movgr.ctagrLinesVisible"
         static let favoriteCtagrStops = "movgr.favoriteCtagrStops"
         static let preferredCtagrLines = "movgr.preferredCtagrLines"
     }
@@ -201,6 +202,23 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(layerTipSeen, forKey: Keys.layerTipSeen) }
     }
 
+    /// The three valid combinations of bus networks, never none: what the sheet menu and Settings edit.
+    var busNetworks: BusNetworks {
+        get {
+            if urbanBusEnabled && ctagrEnabled { return .both }
+            return ctagrEnabled ? .consorcio : .urban
+        }
+        set {
+            urbanBusEnabled = newValue != .consorcio
+            ctagrEnabled = newValue != .urban
+        }
+    }
+
+    /// Draw the route of the selected Consorcio stop's lines on the map. Off = pins only.
+    var ctagrLinesVisible: Bool {
+        didSet { UserDefaults.standard.set(ctagrLinesVisible, forKey: Keys.ctagrLinesVisible) }
+    }
+
     /// Single rule for "does this stop belong to a network the user has on".
     func isLayerVisible(_ stop: SelectedStop) -> Bool {
         switch stop.kind {
@@ -279,6 +297,9 @@ final class AppSettings {
             ? true
             : UserDefaults.standard.bool(forKey: Keys.urbanBusEnabled)
         layerTipSeen = UserDefaults.standard.bool(forKey: Keys.layerTipSeen)
+        ctagrLinesVisible = UserDefaults.standard.object(forKey: Keys.ctagrLinesVisible) == nil
+            ? true
+            : UserDefaults.standard.bool(forKey: Keys.ctagrLinesVisible)
         preferredCtagrLines = UserDefaults.standard.dictionary(forKey: Keys.preferredCtagrLines) as? [String: String] ?? [:]
         if UserDefaults.standard.object(forKey: Keys.liveActivityEnabled) == nil {
             liveActivityEnabled = true
@@ -500,4 +521,28 @@ final class AppSettings {
 private enum HomeListOrderLegacy: String {
     case recentsFirst
     case nearbyFirst
+}
+
+
+enum BusNetworks: String, CaseIterable, Identifiable {
+    case both, urban, consorcio
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .both: "Urbano y Consorcio"
+        case .urban: "Solo urbano"
+        case .consorcio: "Solo Consorcio"
+        }
+    }
+
+    /// Short form for the sheet header.
+    var short: String {
+        switch self {
+        case .both: "Urbano + Consorcio"
+        case .urban: "Urbano"
+        case .consorcio: "Consorcio"
+        }
+    }
 }

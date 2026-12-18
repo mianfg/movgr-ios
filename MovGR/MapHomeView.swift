@@ -81,6 +81,8 @@ struct MapHomeView: View {
             favoritesOnly: settings.mapFavoritesOnly,
             showUrbanBus: settings.urbanBusEnabled,
             showCtagr: settings.ctagrEnabled,
+            showCtagrLines: settings.ctagrLinesVisible,
+            ctagrFocus: ctagrFocus,
             liveVehicles: liveCtagrVehicles,
             selectedStop: $selectedStop,
             position: $position,
@@ -260,13 +262,15 @@ struct MapHomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             topControls
             if kind == .bus {
-                if !settings.layerTipSeen {
+                if !settings.layerTipSeen && settings.busNetworks == .both {
                     LayerTipCallout(
-                        onSettings: {
-                            settings.layerTipSeen = true
-                            showSettings = true
+                        onUrbanOnly: {
+                            withAnimation(.smooth) {
+                                settings.busNetworks = .urban
+                                settings.layerTipSeen = true
+                            }
                         },
-                        onDismiss: {
+                        onKeepBoth: {
                             withAnimation(.smooth) { settings.layerTipSeen = true }
                         }
                     )
@@ -275,43 +279,6 @@ struct MapHomeView: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: kind)
-    }
-
-    /// The one place to choose which bus networks are on: a menu with a checkmark per network. Switching off
-    /// the last one is not possible, so the map is never empty.
-    private var layersMenu: some View {
-        Menu {
-            Toggle(isOn: Binding(
-                get: { settings.urbanBusEnabled },
-                set: { _ in settings.toggleBusLayer(consorcio: false) }
-            )) {
-                Label("Bus urbano", systemImage: "bus")
-            }
-            Toggle(isOn: Binding(
-                get: { settings.ctagrEnabled },
-                set: { _ in settings.toggleBusLayer(consorcio: true) }
-            )) {
-                Label("Consorcio", systemImage: "bus.doubledecker")
-            }
-        } label: {
-            Image(systemName: "square.3.layers.3d")
-                .foregroundStyle(Color.primary)
-                .frame(width: 40, height: 40)
-                .overlay(alignment: .topTrailing) {
-                    // A network is hidden: say so without opening the menu.
-                    if !(settings.urbanBusEnabled && settings.ctagrEnabled) {
-                        Circle().fill(BrandColor.ctagr).frame(width: 9, height: 9).offset(x: -5, y: 5)
-                    }
-                }
-        }
-        .menuActionDismissBehavior(.disabled)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .glassEffectID("layers", in: glassNamespace)
-        .sensoryFeedback(.selection, trigger: settings.urbanBusEnabled)
-        .sensoryFeedback(.selection, trigger: settings.ctagrEnabled)
-        .accessibilityLabel("Redes de bus")
-        .accessibilityValue(settings.urbanBusEnabled && settings.ctagrEnabled ? "Urbano y Consorcio" : (settings.ctagrEnabled ? "Solo Consorcio" : "Solo urbano"))
     }
 
     private var topControls: some View {
@@ -326,10 +293,6 @@ struct MapHomeView: View {
 
             Spacer(minLength: 8)
                 .allowsHitTesting(false)
-
-            if kind == .bus {
-                layersMenu
-            }
 
             Button {
                 showShare = true
@@ -427,6 +390,17 @@ struct MapHomeView: View {
                 }
             }
         )
+    }
+
+    /// The line the map emphasises for the selected Consorcio stop: the one you follow, else the next to leave.
+    private var ctagrFocus: CtagrMapFocus? {
+        guard let stop = selectedCtagr else { return nil }
+        let services = ctagrArrivals.flatMap { $0.parada.id == stop.id ? CtagrMerger.services(arrivals: $0, shapes: [:]) : nil } ?? []
+        if let preferred = settings.preferredLine(for: stop) {
+            return CtagrMapFocus(lineId: preferred, sentido: services.first { $0.linea.id == preferred }?.sentido)
+        }
+        guard let first = services.first else { return nil }
+        return CtagrMapFocus(lineId: first.linea.id, sentido: first.sentido)
     }
 
     private var ctagrPanel: CtagrArrivalsView {

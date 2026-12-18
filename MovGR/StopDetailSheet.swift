@@ -25,7 +25,10 @@ struct BusLineView: View {
                 Text("Próximos buses")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                LiveDot(isOnline: isOnline)
+                if !isOnline {
+                    LiveDot(isOnline: false)
+                }
+                BusNetworksMenu(settings: settings)
             }
             .padding(.top, 2)
             searchBar

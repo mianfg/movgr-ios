@@ -1,10 +1,42 @@
 import SwiftUI
 import MovGRShared
 
-/// One-time callout under the chips: says what the Consorcio is and where to switch it off.
+/// Which bus networks the app shows. Lives in the header of the bottom sheet, in words: the current choice is
+/// always readable ("Urbano + Consorcio") and there is no icon or dot to decode.
+struct BusNetworksMenu: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Menu {
+            Picker("Redes de bus", selection: $settings.busNetworks) {
+                ForEach(BusNetworks.allCases) { Text($0.title).tag($0) }
+            }
+            if settings.ctagrEnabled {
+                Section("Consorcio en el mapa") {
+                    Toggle("Dibujar recorrido de las líneas", isOn: $settings.ctagrLinesVisible)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(settings.busNetworks.short)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Redes de bus")
+        .accessibilityValue(settings.busNetworks.title)
+        .sensoryFeedback(.selection, trigger: settings.busNetworks)
+    }
+}
+
+/// One-time question under the top bar: keep both networks or only the urban one.
 struct LayerTipCallout: View {
-    var onSettings: () -> Void
-    var onDismiss: () -> Void
+    var onUrbanOnly: () -> Void
+    var onKeepBoth: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -15,20 +47,20 @@ struct LayerTipCallout: View {
                     .overlay(Image(systemName: "bus.fill").font(.caption.weight(.bold)).foregroundStyle(.white))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Ahora también ves el Consorcio")
+                    Text("¿Qué autobuses quieres ver?")
                         .font(.subheadline.weight(.semibold))
-                    Text("Son los autobuses interurbanos del área metropolitana. Si solo usas el bus urbano, toca el botón de capas (arriba, junto a compartir) para ocultarlo, o desactívalo en Ajustes.")
+                    Text("Ves el bus urbano y el del Consorcio (interurbano). Puedes cambiarlo cuando quieras en el selector de la hoja inferior o en Ajustes.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: 8) {
-                Button("Ir a Ajustes", action: onSettings)
+                Button("Solo urbano", action: onUrbanOnly)
+                    .buttonStyle(.glass)
+                Button("Ver ambos", action: onKeepBoth)
                     .buttonStyle(.glassProminent)
                     .tint(BrandColor.ctagr)
-                Button("Entendido", action: onDismiss)
-                    .buttonStyle(.glass)
             }
             .controlSize(.small)
         }

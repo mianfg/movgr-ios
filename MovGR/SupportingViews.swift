@@ -478,17 +478,6 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(UserLocationProvider.self) private var location
 
-    /// Switching the Consorcio off from here keeps the urban layer on, so the bus map is never empty.
-    private var consorcioBinding: Binding<Bool> {
-        Binding(
-            get: { settings.ctagrEnabled },
-            set: { on in
-                if !on && !settings.urbanBusEnabled { settings.urbanBusEnabled = true }
-                settings.ctagrEnabled = on
-            }
-        )
-    }
-
     var body: some View {
         NavigationStack {
             List {
@@ -519,12 +508,20 @@ struct SettingsView: View {
                         .disabled(settings.mapStyle == .satellite)
                 }
 
-                Section("Consorcio metropolitano") {
-                    Toggle("Mostrar líneas del Consorcio", isOn: consorcioBinding)
-                        .tint(BrandColor.ctagr)
-                    Text("El Consorcio son los autobuses interurbanos del área metropolitana. Desactívalo si solo usas el bus urbano: desaparece del mapa, la búsqueda y la pantalla de bloqueo. También puedes cambiar entre bus urbano y Consorcio con el botón de capas del mapa.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                Section {
+                    Picker("Redes de bus", selection: $settings.busNetworks) {
+                        ForEach(BusNetworks.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    if settings.ctagrEnabled {
+                        Toggle("Dibujar recorrido de las líneas del Consorcio", isOn: $settings.ctagrLinesVisible)
+                            .tint(BrandColor.ctagr)
+                    }
+                } header: {
+                    Text("Redes de bus")
+                } footer: {
+                    Text("El Consorcio son los autobuses interurbanos del área metropolitana. Si solo usas el bus urbano, elige «Solo urbano»: el Consorcio desaparece del mapa, la búsqueda y la pantalla de bloqueo. Sin recorrido, solo verás las paradas en el mapa.")
                 }
 
                 Section("Bus y metro") {

@@ -13,6 +13,8 @@ struct TransportMapView: View {
     var favoritesOnly = false
     var showUrbanBus = true
     var showCtagr = false
+    var showCtagrLines = true
+    var ctagrFocus: CtagrMapFocus?
     var liveVehicles: [VehiculoCtagr] = []
     @Binding var selectedStop: SelectedStop?
     @Binding var position: MapCameraPosition
@@ -43,6 +45,10 @@ struct TransportMapView: View {
                 }
                 if showCtagr {
                     ForEach(visibleCtagrPolylines) { line in
+                        if line.opacity > 0.5 {
+                            MapPolyline(coordinates: line.points)
+                                .stroke(Color.white.opacity(0.95), style: StrokeStyle(lineWidth: line.lineWidth + 3, lineCap: .round, lineJoin: .round))
+                        }
                         MapPolyline(coordinates: line.points)
                             .stroke(
                                 BrandColor.ctagr.opacity(line.opacity),
@@ -289,25 +295,39 @@ struct TransportMapView: View {
         return items.sorted { $0.opacity < $1.opacity }
     }
 
-    /// Consorcio lines are drawn only for the selected stop: 75 lines at once are noise, and the pins already
-    /// say where the network is. One solid green stroke, no dashes and no halo.
+    /// Consorcio routes are drawn only for the selected stop, and only if the user wants lines at all.
+    /// One line is the hero: bold, with a white casing, and only in the direction of the service you look at.
+    /// The stop's other lines stay as a quiet hint, so four overlapping routes never turn into a tangle.
     private var visibleCtagrPolylines: [PolylineItem] {
-        guard case .ctagr(let stop) = selectedStop else { return [] }
-        let selectedLines = Set(stop.lineas ?? [])
+        guard showCtagrLines, case .ctagr(let stop) = selectedStop else { return [] }
+        let focus = ctagrFocus?.lineId
+        // A line can run through a stop in the timetable without being in the stop's own list: always include it.
+        let stopLines = Set(stop.lineas ?? []).union(focus.map { [$0] } ?? [])
         return store.ctagrLineDetails
-            .filter { selectedLines.contains($0.id) }
+            .filter { stopLines.contains($0.id) }
             .flatMap { line in
-                line.shapes.enumerated().map { index, shape in
-                    PolylineItem(
+                line.shapes.enumerated().compactMap { index, shape -> PolylineItem? in
+                    let isFocus = focus == nil || line.id == focus
+                    if isFocus, let sentido = ctagrFocus?.sentido, line.id == focus, shape.direction != sentido {
+                        return nil
+                    }
+                    return PolylineItem(
                         id: "ctagr-\(line.id)-\(index)",
                         points: shape.points.map(\.coordinate),
                         colorHex: "15803d",
-                        opacity: 0.9,
-                        lineWidth: 4
+                        opacity: isFocus ? 1 : 0.28,
+                        lineWidth: isFocus ? 5 : 2.5
                     )
                 }
             }
+            .sorted { $0.opacity < $1.opacity }
     }
+}
+
+/// The Consorcio line (and direction, when known) the map should emphasise.
+struct CtagrMapFocus: Equatable {
+    var lineId: String
+    var sentido: Int?
 }
 
 enum MapViewport {
