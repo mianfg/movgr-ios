@@ -211,71 +211,99 @@ private struct MetroPills: View {
 
 /// Arrivals as a vertical list: one line per bus line, so nothing can overflow sideways however many buses there are.
 /// Each row gives its time tags the space left after the badge and subtitle, dropping the last ones before clipping.
+/// Buses laid out one after another, like the original: each is a badge followed right away by its times.
+/// When they do not fit on one line the next one wraps to a second line, so nothing is ever cut off and there is
+/// no wide empty gap between a line and its times.
 private struct BusCompactRow: View {
     var rows: [ArrivalRow]
     var isOnline = true
     var maxTimes = 3
-    var rowSpacing: CGFloat = 6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: rowSpacing) {
+        LiveFlowLayout(spacing: 14, lineSpacing: 8) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                BusArrivalLine(row: row, isOnline: isOnline, maxTimes: maxTimes)
+                BusArrivalItem(row: row, isOnline: isOnline, maxTimes: maxTimes)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-private struct BusArrivalLine: View {
+private struct BusArrivalItem: View {
     var row: ArrivalRow
     var isOnline: Bool
     var maxTimes: Int
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             LineBadgeView(id: row.badge, colorHex: row.colorHex, textColorHex: row.textColorHex, size: 22)
-                .frame(width: 44, alignment: .leading)
-            if let subtitle {
-                HStack(spacing: 3) {
-                    if row.title.contains("en ruta") {
-                        Image(systemName: "dot.radiowaves.left.and.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(BrandColor.ctagrAccent)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    ForEach(Array(row.allMinutes.prefix(maxTimes).enumerated()), id: \.offset) { index, minutes in
+                        TimeTag(
+                            minutes: minutes,
+                            eta: index < row.allETAs.count ? row.allETAs[index] : nil,
+                            isOnline: isOnline,
+                            compact: true
+                        )
                     }
-                    Text(subtitle)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                if let subtitle {
+                    HStack(spacing: 3) {
+                        if row.title.contains("en ruta") {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(BrandColor.ctagrAccent)
+                        }
+                        Text(subtitle)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
-            Spacer(minLength: 6)
-            ViewThatFits(in: .horizontal) {
-                times(min(3, maxTimes))
-                times(min(2, maxTimes))
-                times(1)
-            }
         }
-        .frame(minHeight: 26)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var subtitle: String? {
         row.title.contains(":") ? row.title : nil
     }
+}
 
-    private func times(_ count: Int) -> some View {
-        HStack(spacing: 6) {
-            ForEach(Array(row.allMinutes.prefix(count).enumerated()), id: \.offset) { index, minutes in
-                TimeTag(
-                    minutes: minutes,
-                    eta: index < row.allETAs.count ? row.allETAs[index] : nil,
-                    isOnline: isOnline,
-                    compact: true
-                )
-            }
+/// Places its children left to right and wraps to a new line when the next one would not fit.
+private struct LiveFlowLayout: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let arranged = arrange(width: bounds.width, subviews: subviews)
+        for (index, origin) in arranged.origins.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
         }
-        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (CGSize(width: maxX, height: y + rowHeight), origins)
     }
 }
 

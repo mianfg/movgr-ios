@@ -44,16 +44,23 @@ struct TransportMapView: View {
                     }
                 }
                 if showCtagr {
+                    // The route of one line, like a transit diagram: a thick line with a dot at each of its stops.
                     ForEach(visibleCtagrPolylines) { line in
-                        if line.opacity > 0.5 {
-                            MapPolyline(coordinates: line.points)
-                                .stroke(Color.white.opacity(0.95), style: StrokeStyle(lineWidth: line.lineWidth + 3, lineCap: .round, lineJoin: .round))
-                        }
                         MapPolyline(coordinates: line.points)
-                            .stroke(
-                                BrandColor.ctagr.opacity(line.opacity),
-                                style: StrokeStyle(lineWidth: line.lineWidth, lineCap: .round, lineJoin: .round)
-                            )
+                            .stroke(Color.white.opacity(0.95), style: StrokeStyle(lineWidth: line.lineWidth + 3, lineCap: .round, lineJoin: .round))
+                        MapPolyline(coordinates: line.points)
+                            .stroke(BrandColor.ctagr, style: StrokeStyle(lineWidth: line.lineWidth, lineCap: .round, lineJoin: .round))
+                    }
+                    ForEach(focusStops) { stop in
+                        if let coordinate = stop.coordinate {
+                            Annotation("", coordinate: coordinate, anchor: .center) {
+                                Circle()
+                                    .fill(.white)
+                                    .frame(width: 11, height: 11)
+                                    .overlay(Circle().strokeBorder(BrandColor.ctagr, lineWidth: 2.5))
+                                    .allowsHitTesting(false)
+                            }
+                        }
                     }
                 }
             } else if let metro = store.metroLine {
@@ -295,32 +302,27 @@ struct TransportMapView: View {
         return items.sorted { $0.opacity < $1.opacity }
     }
 
-    /// Consorcio routes are drawn only for the selected stop, and only if the user wants lines at all.
-    /// One line is the hero: bold, with a white casing, and only in the direction of the service you look at.
-    /// The stop's other lines stay as a quiet hint, so four overlapping routes never turn into a tangle.
+    /// The route of the line in focus for the selected Consorcio stop, in the direction of the service you are
+    /// looking at. Nothing else is drawn, so four overlapping routes never turn into a tangle.
     private var visibleCtagrPolylines: [PolylineItem] {
-        guard showCtagrLines, case .ctagr(let stop) = selectedStop else { return [] }
-        let focus = ctagrFocus?.lineId
-        // A line can run through a stop in the timetable without being in the stop's own list: always include it.
-        let stopLines = Set(stop.lineas ?? []).union(focus.map { [$0] } ?? [])
-        return store.ctagrLineDetails
-            .filter { stopLines.contains($0.id) }
-            .flatMap { line in
-                line.shapes.enumerated().compactMap { index, shape -> PolylineItem? in
-                    let isFocus = focus == nil || line.id == focus
-                    if isFocus, let sentido = ctagrFocus?.sentido, line.id == focus, shape.direction != sentido {
-                        return nil
-                    }
-                    return PolylineItem(
-                        id: "ctagr-\(line.id)-\(index)",
-                        points: shape.points.map(\.coordinate),
-                        colorHex: "15803d",
-                        opacity: isFocus ? 1 : 0.28,
-                        lineWidth: isFocus ? 5 : 2.5
-                    )
-                }
-            }
-            .sorted { $0.opacity < $1.opacity }
+        guard showCtagrLines, case .ctagr = selectedStop, let focus = ctagrFocus,
+              let line = store.ctagrLineDetails.first(where: { $0.id == focus.lineId }) else { return [] }
+        return line.shapes.enumerated().compactMap { index, shape -> PolylineItem? in
+            if let sentido = focus.sentido, shape.direction != sentido { return nil }
+            return PolylineItem(
+                id: "ctagr-\(line.id)-\(index)",
+                points: shape.points.map(\.coordinate),
+                colorHex: "15803d",
+                opacity: 1,
+                lineWidth: 5
+            )
+        }
+    }
+
+    /// Stops along the focused line, drawn as dots on its route.
+    private var focusStops: [ParadaCtagr] {
+        guard showCtagrLines, case .ctagr = selectedStop, let focus = ctagrFocus else { return [] }
+        return store.ctagrStops.filter { ($0.lineas ?? []).contains(focus.lineId) }
     }
 }
 

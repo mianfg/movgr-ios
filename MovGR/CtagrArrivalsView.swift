@@ -16,7 +16,6 @@ struct CtagrArrivalsView: View {
     var onSearch: () -> Void = {}
     var onClear: () -> Void = {}
     var onSelectLine: (String) -> Void
-    @Binding var mode: CtagrArrivalsMode
 
     private var services: [CtagrService] {
         guard let arrivals else { return [] }
@@ -127,13 +126,7 @@ struct CtagrArrivalsView: View {
 
     var listContent: some View {
         VStack(spacing: 10) {
-            if selected != nil {
-                Picker("Vista", selection: $mode) {
-                    ForEach(CtagrArrivalsMode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-            }
-            if mode == .next, selected != nil, arrivals != nil {
+            if selected != nil, arrivals != nil {
                 summary
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -155,8 +148,6 @@ struct CtagrArrivalsView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-        } else if mode == .today, let selected {
-            CtagrTimetableView(stop: selected)
         } else if isLoading && arrivals == nil {
             HStack {
                 ProgressView()
@@ -181,34 +172,15 @@ struct CtagrArrivalsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             } else {
-                let preferred = selected.flatMap { settings.preferredLine(for: $0) }
-                LazyVStack(spacing: 0) {
-                    ForEach(items) { service in
-                        let isPreferred = preferred == service.linea.id
-                        let dimmed = preferred != nil && !isPreferred
-                        Button {
-                            onSelectLine(service.linea.id)
-                        } label: {
-                            CtagrServiceRow(service: service)
-                        }
-                        .buttonStyle(.plain)
-                        .opacity(dimmed ? 0.32 : 1)
-                        .accessibilityLabel(service.spokenSummary)
-                        .accessibilityHint(isPreferred ? "Deja de seguir esta línea" : "Sigue esta línea en la pantalla de bloqueo")
-                        if service.id != items.last?.id {
-                            Divider().padding(.leading, 70)
-                        }
-                    }
+                if let selected {
+                    CtagrServicesList(
+                        stop: selected,
+                        services: items,
+                        preferred: settings.preferredLine(for: selected),
+                        onSelectLine: onSelectLine
+                    )
+                    .animation(.smooth(duration: 0.35), value: items.map(\.sortMinutes))
                 }
-                .padding(.top, 2)
-                .animation(.smooth(duration: 0.35), value: items.map(\.sortMinutes))
-
-                Text("Horarios teóricos del Consorcio. El GPS no está disponible en todos los autobuses: sin GPS no significa sin servicio.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
             }
         }
     }
@@ -216,8 +188,9 @@ struct CtagrArrivalsView: View {
 
 // MARK: - Row
 
-private struct CtagrServiceRow: View {
+struct CtagrServiceRow: View {
     var service: CtagrService
+    var showLater = true
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -252,7 +225,7 @@ private struct CtagrServiceRow: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 statusLine
-                if !service.laterDepartures.isEmpty {
+                if showLater, !service.laterDepartures.isEmpty {
                     Text("Luego \(service.laterDepartures.prefix(2).map(\.hora).joined(separator: " · "))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)

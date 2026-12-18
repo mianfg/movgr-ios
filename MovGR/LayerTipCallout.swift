@@ -1,15 +1,35 @@
 import SwiftUI
 import MovGRShared
 
-/// Which bus networks the app shows. Lives in the header of the bottom sheet, in words: the current choice is
-/// always readable ("Urbano + Consorcio") and there is no icon or dot to decode.
+/// Urban buses use a round mark, the Consorcio a rounded square (the same shapes as the pins and line badges),
+/// so the networks can be told apart by shape and colour, not by reading.
+struct UrbanMark: View {
+    var size: CGFloat = 20
+
+    var body: some View {
+        Circle()
+            .fill(Color(red: 0.24, green: 0.27, blue: 0.33))
+            .frame(width: size, height: size)
+            .overlay {
+                Image(systemName: "bus.fill")
+                    .font(.system(size: size * 0.5, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Which bus networks the app shows, as a glass capsule in the sheet header. It shows the mark of each network
+/// that is on (round = urban, square = Consorcio), so the state reads at a glance without any text.
 struct BusNetworksMenu: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
         Menu {
             Picker("Redes de bus", selection: $settings.busNetworks) {
-                ForEach(BusNetworks.allCases) { Text($0.title).tag($0) }
+                Label("Urbano y Consorcio", systemImage: "bus").tag(BusNetworks.both)
+                Label("Solo urbano", systemImage: "bus").tag(BusNetworks.urban)
+                Label("Solo Consorcio", systemImage: "bus.doubledecker").tag(BusNetworks.consorcio)
             }
             if settings.ctagrEnabled {
                 Section("Consorcio en el mapa") {
@@ -17,18 +37,24 @@ struct BusNetworksMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                Text(settings.busNetworks.short)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+            HStack(spacing: 5) {
+                if settings.urbanBusEnabled { UrbanMark(size: 22) }
+                if settings.ctagrEnabled { CtagrMark(size: 22) }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 1)
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
-            .frame(minHeight: 28)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 8)
+            .frame(minHeight: 32)
+            .contentShape(Capsule())
+            .animation(.smooth(duration: 0.2), value: settings.busNetworks)
         }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityLabel("Redes de bus")
         .accessibilityValue(settings.busNetworks.title)
+        .accessibilityHint("Elige entre bus urbano, Consorcio o ambos")
         .sensoryFeedback(.selection, trigger: settings.busNetworks)
     }
 }

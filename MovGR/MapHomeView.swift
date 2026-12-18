@@ -29,7 +29,6 @@ struct MapHomeView: View {
     @State private var busOnline = true
     @State private var busFailures = 0
     @State private var ctagrArrivals: LlegadasCtagr?
-    @State private var ctagrMode: CtagrArrivalsMode = .next
     @State private var ctagrLoading = false
     @State private var ctagrOnline = true
     @State private var ctagrFailures = 0
@@ -422,8 +421,7 @@ struct MapHomeView: View {
                 if let selectedCtagr {
                     settings.togglePreferredLine(lineId, for: selectedCtagr)
                 }
-            },
-            mode: $ctagrMode
+            }
         )
     }
 

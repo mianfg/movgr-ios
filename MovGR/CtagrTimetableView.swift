@@ -1,82 +1,84 @@
 import SwiftUI
 import MovGRShared
 
-enum CtagrArrivalsMode: String, CaseIterable, Identifiable {
-    case next = "Próximos"
-    case today = "Horario de hoy"
-    var id: String { rawValue }
+enum CtagrClock {
+    static func minutesOfDay(_ date: Date) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Madrid") ?? .current
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
 }
 
-/// The whole day of a Consorcio stop, per line and direction.
-///
-/// Departures that already left are struck through and dim, the next one is a filled green pill, and a
-/// "Ahora" marker sits between past and future, so the day reads left to right like a timeline.
-struct CtagrTimetableView: View {
+/// All the services of a Consorcio stop in one list. Each line and direction is one card: on top, what matters
+/// now (a live bus, or the next scheduled departure); below it, the whole day, with the departures that already
+/// left struck through, an "Ahora" marker, and the next one in green.
+struct CtagrServicesList: View {
     var stop: ParadaCtagr
+    var services: [CtagrService]
+    var preferred: String?
+    var onSelectLine: (String) -> Void
     @State private var timetable: HorarioCtagr?
-    @State private var failed = false
 
     var body: some View {
-        Group {
-            if let timetable {
-                if timetable.lineas.isEmpty {
-                    ContentUnavailableView(
-                        "Sin horario hoy",
-                        systemImage: "calendar.badge.exclamationmark",
-                        description: Text("El Consorcio no publica salidas de esta parada para hoy.")
-                    )
-                } else {
-                    TimelineView(.everyMinute) { context in
-                        content(timetable, now: Self.minutesOfDay(context.date))
-                    }
+        TimelineView(.everyMinute) { context in
+            let now = CtagrClock.minutesOfDay(context.date)
+            VStack(alignment: .leading, spacing: 12) {
+                if let timetable, !timetable.lineas.isEmpty { legend }
+                ForEach(services) { service in
+                    card(for: service, entry: entry(for: service), now: now)
                 }
-            } else if failed {
-                ContentUnavailableView(
-                    "No se pudo cargar el horario",
-                    systemImage: "icloud.slash",
-                    description: Text("Revisa la conexión e inténtalo de nuevo.")
-                )
-                .overlay(alignment: .bottom) {
-                    Button("Reintentar") { Task { await load() } }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
+                ForEach(orphans) { entry in
+                    CtagrTimetableCard(entry: entry, now: now)
                 }
-                .padding(.bottom, 24)
-            } else {
-                HStack {
-                    ProgressView()
-                    Text("Cargando horario...")
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
+                footnote
             }
         }
         .task(id: stop.id) {
             timetable = nil
-            failed = false
-            await load()
+            timetable = try? await APIClient.shared.getCtagrTimetable(stop.id)
         }
     }
 
-    private func load() async {
-        failed = false
-        do {
-            timetable = try await APIClient.shared.getCtagrTimetable(stop.id)
-        } catch {
-            failed = true
+    private func entry(for service: CtagrService) -> HorarioLineaCtagr? {
+        timetable?.lineas.first {
+            $0.linea.id == service.linea.id && (service.sentido == nil || $0.sentido == service.sentido)
         }
     }
 
-    private func content(_ timetable: HorarioCtagr, now: Int) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            legend
-            ForEach(timetable.lineas) { entry in
-                CtagrTimetableCard(entry: entry, now: now)
+    /// Timetable entries with no upcoming service in the window (everything already left today).
+    private var orphans: [HorarioLineaCtagr] {
+        guard let timetable else { return [] }
+        return timetable.lineas.filter { entry in
+            !services.contains { $0.linea.id == entry.linea.id && ($0.sentido == nil || $0.sentido == entry.sentido) }
+        }
+    }
+
+    private func card(for service: CtagrService, entry: HorarioLineaCtagr?, now: Int) -> some View {
+        let isPreferred = preferred == service.linea.id
+        let dimmed = preferred != nil && !isPreferred
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                onSelectLine(service.linea.id)
+            } label: {
+                CtagrServiceRow(service: service, showLater: entry == nil)
             }
-            Text("Horarios oficiales del Consorcio para hoy, ajustados a esta parada. Pueden variar por tráfico u obras.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+            .accessibilityLabel(service.spokenSummary)
+            .accessibilityHint(isPreferred ? "Deja de seguir esta línea" : "Sigue esta línea en la pantalla de bloqueo y en el mapa")
+            if let entry {
+                CtagrDayChips(entry: entry, now: now)
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            if isPreferred {
+                RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BrandColor.ctagr.opacity(0.6), lineWidth: 1.5)
+            }
+        }
+        .opacity(dimmed ? 0.4 : 1)
     }
 
     private var legend: some View {
@@ -102,15 +104,47 @@ struct CtagrTimetableView: View {
         }
     }
 
-    static func minutesOfDay(_ date: Date) -> Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Madrid") ?? .current
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    private var footnote: some View {
+        Text("Horarios oficiales del Consorcio, ajustados a esta parada; pueden variar por tráfico u obras. El GPS no está en todos los autobuses: sin GPS no significa sin servicio.")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
     }
 }
 
-private struct CtagrTimetableCard: View {
+struct CtagrTimetableCard: View {
+    var entry: HorarioLineaCtagr
+    var now: Int
+
+    private var left: Int { entry.horas.filter { CtagrDayChips.minutes($0) >= now }.count }
+
+    private var summary: String {
+        if left == 0 { return "No quedan salidas hoy" }
+        return left == 1 ? "Queda 1 salida" : "Quedan \(left) salidas"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                LineBadgeView(id: entry.linea.id, size: 32, consorcio: true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.destino)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    Text("\(summary) · \(entry.horas.count) hoy")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            CtagrDayChips(entry: entry, now: now)
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// The departures of the day for one line and direction, as chips.
+struct CtagrDayChips: View {
     var entry: HorarioLineaCtagr
     var now: Int
 
@@ -121,7 +155,7 @@ private struct CtagrTimetableCard: View {
         case later(String)
     }
 
-    private static func minutes(_ hhmm: String) -> Int {
+    static func minutes(_ hhmm: String) -> Int {
         let parts = hhmm.split(separator: ":").compactMap { Int($0) }
         return parts.count == 2 ? parts[0] * 60 + parts[1] : 0
     }
@@ -147,36 +181,12 @@ private struct CtagrTimetableCard: View {
         return result
     }
 
-    private var pastCount: Int { entry.horas.filter { Self.minutes($0) < now }.count }
-
-    private var summary: String {
-        let left = entry.horas.count - pastCount
-        if left == 0 { return "No quedan salidas hoy" }
-        return left == 1 ? "Queda 1 salida" : "Quedan \(left) salidas"
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                LineBadgeView(id: entry.linea.id, size: 32, consorcio: true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.destino)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
-                    Text("\(summary) · \(entry.horas.count) hoy")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            CtagrFlowLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(slots, id: \.self) { slot in
-                    chip(slot)
-                }
+        CtagrFlowLayout(spacing: 6, lineSpacing: 6) {
+            ForEach(slots, id: \.self) { slot in
+                chip(slot)
             }
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
