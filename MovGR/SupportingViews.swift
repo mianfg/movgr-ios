@@ -192,7 +192,9 @@ struct TransportSearchSheet: View {
         for kind in settings.transportOrder {
             switch kind {
             case .bus where showingBus:
-                items.append(contentsOf: settings.favoriteBusStops.map { .bus($0) })
+                if settings.urbanBusEnabled {
+                    items.append(contentsOf: settings.favoriteBusStops.map { .bus($0) })
+                }
                 if settings.ctagrEnabled {
                     items.append(contentsOf: settings.favoriteCtagrStops.map { .ctagr($0) })
                 }
@@ -240,7 +242,7 @@ struct TransportSearchSheet: View {
     }
 
     private var showingBus: Bool {
-        scope == .bus || scope == .all
+        settings.urbanBusEnabled && (scope == .bus || scope == .all)
     }
 
     private var showingMetro: Bool {
@@ -307,8 +309,8 @@ struct TransportSearchSheet: View {
 
     private func matchesScope(_ stop: SelectedStop) -> Bool {
         switch scope {
-        case .all: stop.kind != .ctagr || settings.ctagrEnabled
-        case .bus: stop.kind == .bus || (stop.kind == .ctagr && settings.ctagrEnabled)
+        case .all: settings.isLayerVisible(stop)
+        case .bus: settings.isLayerVisible(stop) && stop.kind != .metro
         case .metro: stop.kind == .metro
         }
     }
@@ -476,6 +478,17 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(UserLocationProvider.self) private var location
 
+    /// Switching the Consorcio off from here keeps the urban layer on, so the bus map is never empty.
+    private var consorcioBinding: Binding<Bool> {
+        Binding(
+            get: { settings.ctagrEnabled },
+            set: { on in
+                if !on && !settings.urbanBusEnabled { settings.urbanBusEnabled = true }
+                settings.ctagrEnabled = on
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -507,9 +520,11 @@ struct SettingsView: View {
                 }
 
                 Section("Consorcio metropolitano") {
-                    Toggle("Mostrar líneas del Consorcio", isOn: $settings.ctagrEnabled)
+                    Toggle("Mostrar líneas del Consorcio", isOn: consorcioBinding)
                         .tint(BrandColor.ctagr)
-                    Text("Paradas y líneas interurbanas en el mapa de bus, la búsqueda y la pantalla de bloqueo. También puedes activarlas o desactivarlas con los botones Urbano y Consorcio sobre el mapa.")
+                    Toggle("Botón de capas sobre el mapa", isOn: $settings.layerChipsVisible)
+                        .tint(BrandColor.ctagr)
+                    Text("El Consorcio son los autobuses interurbanos del área metropolitana. Desactívalo si solo usas el bus urbano: desaparece del mapa, la búsqueda y la pantalla de bloqueo. El botón de capas permite cambiar entre Urbano y Consorcio sin entrar aquí.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -757,7 +772,7 @@ struct HomeBrowseView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)
             } else {
-                ForEach(settings.recentStops.filter { $0.kind != .ctagr || settings.ctagrEnabled }) { stop in
+                ForEach(settings.recentStops.filter { settings.isLayerVisible($0) }) { stop in
                     HomeStopRow(
                         stop: stop,
                         favorite: isFavorite(stop),
@@ -807,11 +822,13 @@ struct HomeBrowseView: View {
     private var nearbyItems: [(stop: SelectedStop, distance: CLLocationDistance)] {
         guard let userLocation = location.location else { return [] }
         var items: [(SelectedStop, CLLocationDistance)] = []
-        for stop in store.busStops {
-            guard let coordinate = stop.coordinate else { continue }
-            let distance = userLocation.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
-            if distance <= 2000 {
-                items.append((.bus(stop), distance))
+        if settings.urbanBusEnabled {
+            for stop in store.busStops {
+                guard let coordinate = stop.coordinate else { continue }
+                let distance = userLocation.distance(from: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
+                if distance <= 2000 {
+                    items.append((.bus(stop), distance))
+                }
             }
         }
         for stop in store.metroStops {
@@ -908,7 +925,7 @@ struct CombinedSearchResults: View {
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let bus = filterBus(q)
+        let bus = settings.urbanBusEnabled ? filterBus(q) : []
         let metro = filterMetro(q)
         let ctagr = settings.ctagrEnabled ? filterCtagr(q) : []
 

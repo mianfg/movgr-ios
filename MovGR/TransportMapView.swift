@@ -42,11 +42,17 @@ struct TransportMapView: View {
                     }
                 }
                 if showCtagr {
+                    // Solid green lines: one clear idea (green = Consorcio). Selected lines get a white casing so they
+                    // stand out from the urban lines and the base map without needing a dash pattern.
                     ForEach(visibleCtagrPolylines) { line in
+                        if line.opacity > 0.5 {
+                            MapPolyline(coordinates: line.points)
+                                .stroke(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: line.lineWidth + 3, lineCap: .round, lineJoin: .round))
+                        }
                         MapPolyline(coordinates: line.points)
                             .stroke(
                                 BrandColor.ctagr.opacity(line.opacity),
-                                style: StrokeStyle(lineWidth: line.lineWidth, lineCap: .round, lineJoin: .round, dash: [7, 5])
+                                style: StrokeStyle(lineWidth: line.lineWidth, lineCap: .round, lineJoin: .round)
                             )
                     }
                 }

@@ -259,11 +259,26 @@ struct MapHomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             topControls
             if kind == .bus {
-                MapLayerChips(settings: settings)
+                if settings.layerChipsVisible {
+                    MapLayerChips(settings: settings)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if !settings.layerTipSeen {
+                    LayerTipCallout(
+                        onSettings: {
+                            settings.layerTipSeen = true
+                            showSettings = true
+                        },
+                        onDismiss: {
+                            withAnimation(.smooth) { settings.layerTipSeen = true }
+                        }
+                    )
                     .transition(.move(edge: .top).combined(with: .opacity))
+                }
             }
         }
         .animation(.smooth(duration: 0.25), value: kind)
+        .animation(.smooth(duration: 0.25), value: settings.layerChipsVisible)
     }
 
     private var topControls: some View {
@@ -278,6 +293,30 @@ struct MapHomeView: View {
 
             Spacer(minLength: 8)
                 .allowsHitTesting(false)
+
+            if kind == .bus {
+                Button {
+                    withAnimation(.smooth(duration: 0.25)) {
+                        settings.layerChipsVisible.toggle()
+                    }
+                } label: {
+                    Image(systemName: "square.3.layers.3d")
+                        .symbolVariant(settings.layerChipsVisible ? .fill : .none)
+                        .frame(width: 40, height: 40)
+                        .overlay(alignment: .topTrailing) {
+                            // Hidden chips must not hide that a network is filtered out.
+                            if !settings.layerChipsVisible && !(settings.urbanBusEnabled && settings.ctagrEnabled) {
+                                Circle().fill(BrandColor.ctagr).frame(width: 9, height: 9).offset(x: -4, y: 4)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("layers", in: glassNamespace)
+                .accessibilityLabel("Capas de bus")
+                .accessibilityValue(settings.layerChipsVisible ? "Visibles" : "Ocultas")
+                .accessibilityHint("Muestra u oculta los botones Urbano y Consorcio")
+            }
 
             Button {
                 showShare = true
