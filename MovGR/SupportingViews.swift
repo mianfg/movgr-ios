@@ -522,9 +522,7 @@ struct SettingsView: View {
                 Section("Consorcio metropolitano") {
                     Toggle("Mostrar líneas del Consorcio", isOn: consorcioBinding)
                         .tint(BrandColor.ctagr)
-                    Toggle("Botón de capas sobre el mapa", isOn: $settings.layerChipsVisible)
-                        .tint(BrandColor.ctagr)
-                    Text("El Consorcio son los autobuses interurbanos del área metropolitana. Desactívalo si solo usas el bus urbano: desaparece del mapa, la búsqueda y la pantalla de bloqueo. El botón de capas permite cambiar entre Urbano y Consorcio sin entrar aquí.")
+                    Text("El Consorcio son los autobuses interurbanos del área metropolitana. Desactívalo si solo usas el bus urbano: desaparece del mapa, la búsqueda y la pantalla de bloqueo. También puedes cambiar entre bus urbano y Consorcio con el botón de capas del mapa.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

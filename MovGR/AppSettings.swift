@@ -117,7 +117,6 @@ final class AppSettings {
         static let mapLayers = "movgr.mapLayers"
         static let ctagrEnabled = "movgr.ctagrEnabled"
         static let urbanBusEnabled = "movgr.urbanBusEnabled"
-        static let layerChipsVisible = "movgr.layerChipsVisible"
         static let layerTipSeen = "movgr.layerTipSeen"
         static let favoriteCtagrStops = "movgr.favoriteCtagrStops"
         static let preferredCtagrLines = "movgr.preferredCtagrLines"
@@ -195,11 +194,6 @@ final class AppSettings {
     /// Urban bus layer (map pins, lines, search). Consorcio and urban can each be switched off, never both.
     var urbanBusEnabled: Bool {
         didSet { UserDefaults.standard.set(urbanBusEnabled, forKey: Keys.urbanBusEnabled) }
-    }
-
-    /// Whether the Urbano/Consorcio chips are expanded over the map. Collapsible so the map stays clean.
-    var layerChipsVisible: Bool {
-        didSet { UserDefaults.standard.set(layerChipsVisible, forKey: Keys.layerChipsVisible) }
     }
 
     /// The one-time callout explaining that the Consorcio can be switched off.
@@ -284,9 +278,6 @@ final class AppSettings {
         urbanBusEnabled = UserDefaults.standard.object(forKey: Keys.urbanBusEnabled) == nil
             ? true
             : UserDefaults.standard.bool(forKey: Keys.urbanBusEnabled)
-        layerChipsVisible = UserDefaults.standard.object(forKey: Keys.layerChipsVisible) == nil
-            ? true
-            : UserDefaults.standard.bool(forKey: Keys.layerChipsVisible)
         layerTipSeen = UserDefaults.standard.bool(forKey: Keys.layerTipSeen)
         preferredCtagrLines = UserDefaults.standard.dictionary(forKey: Keys.preferredCtagrLines) as? [String: String] ?? [:]
         if UserDefaults.standard.object(forKey: Keys.liveActivityEnabled) == nil {

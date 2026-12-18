@@ -170,6 +170,39 @@ public struct LlegadasCtagr: Codable, Hashable, Sendable {
     public var vehiculos: [VehiculoCtagr]
 }
 
+/// Full timetable of today for one line and direction at a stop.
+public struct HorarioLineaCtagr: Codable, Hashable, Sendable, Identifiable {
+    public var linea: LineaCtagr
+    public var sentido: Int
+    public var destino: String
+    public var nucleo: String
+    public var horas: [String]
+    public var ajusteMin: Int
+
+    public var id: String { "\(linea.id)-\(sentido)" }
+
+    enum CodingKeys: String, CodingKey {
+        case linea, sentido, destino, nucleo, horas
+        case ajusteMin = "ajuste_min"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        linea = try c.decode(LineaCtagr.self, forKey: .linea)
+        sentido = try c.decode(Int.self, forKey: .sentido)
+        destino = try c.decode(String.self, forKey: .destino)
+        nucleo = try c.decode(String.self, forKey: .nucleo)
+        horas = try c.decode([String].self, forKey: .horas)
+        ajusteMin = try c.decodeIfPresent(Int.self, forKey: .ajusteMin) ?? 0
+    }
+}
+
+public struct HorarioCtagr: Codable, Hashable, Sendable {
+    public var parada: ParadaCtagr
+    public var fecha: String
+    public var lineas: [HorarioLineaCtagr]
+}
+
 public struct LineaCtagrDetail: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var nombre: String?

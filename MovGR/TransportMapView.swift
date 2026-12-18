@@ -42,13 +42,7 @@ struct TransportMapView: View {
                     }
                 }
                 if showCtagr {
-                    // Solid green lines: one clear idea (green = Consorcio). Selected lines get a white casing so they
-                    // stand out from the urban lines and the base map without needing a dash pattern.
                     ForEach(visibleCtagrPolylines) { line in
-                        if line.opacity > 0.5 {
-                            MapPolyline(coordinates: line.points)
-                                .stroke(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: line.lineWidth + 3, lineCap: .round, lineJoin: .round))
-                        }
                         MapPolyline(coordinates: line.points)
                             .stroke(
                                 BrandColor.ctagr.opacity(line.opacity),
@@ -295,31 +289,24 @@ struct TransportMapView: View {
         return items.sorted { $0.opacity < $1.opacity }
     }
 
+    /// Consorcio lines are drawn only for the selected stop: 75 lines at once are noise, and the pins already
+    /// say where the network is. One solid green stroke, no dashes and no halo.
     private var visibleCtagrPolylines: [PolylineItem] {
-        if favoritesOnly, selectedStop == nil {
-            return []
-        }
-        let selectedLines: Set<String>
-        if case .ctagr(let stop) = selectedStop {
-            selectedLines = Set(stop.lineas ?? [])
-        } else {
-            selectedLines = []
-        }
-        return store.ctagrLineDetails.flatMap { line in
-            line.shapes.enumerated().map { index, shape in
-                let highlighted = selectedLines.isEmpty ? false : selectedLines.contains(line.id)
-                return PolylineItem(
-                    id: "ctagr-\(line.id)-\(index)",
-                    points: shape.points.map(\.coordinate),
-                    colorHex: "15803d",
-                    // Overview: a faint hint of coverage so 75 lines never bury the urban network.
-                    // With a stop selected, only its lines come forward.
-                    opacity: selectedLines.isEmpty ? 0.16 : (highlighted ? 0.95 : 0.05),
-                    lineWidth: selectedLines.isEmpty ? 1.5 : (highlighted ? 4.5 : 1)
-                )
+        guard case .ctagr(let stop) = selectedStop else { return [] }
+        let selectedLines = Set(stop.lineas ?? [])
+        return store.ctagrLineDetails
+            .filter { selectedLines.contains($0.id) }
+            .flatMap { line in
+                line.shapes.enumerated().map { index, shape in
+                    PolylineItem(
+                        id: "ctagr-\(line.id)-\(index)",
+                        points: shape.points.map(\.coordinate),
+                        colorHex: "15803d",
+                        opacity: 0.9,
+                        lineWidth: 4
+                    )
+                }
             }
-        }
-        .sorted { $0.opacity < $1.opacity }
     }
 }
 

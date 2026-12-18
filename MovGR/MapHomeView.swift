@@ -29,6 +29,7 @@ struct MapHomeView: View {
     @State private var busOnline = true
     @State private var busFailures = 0
     @State private var ctagrArrivals: LlegadasCtagr?
+    @State private var ctagrMode: CtagrArrivalsMode = .next
     @State private var ctagrLoading = false
     @State private var ctagrOnline = true
     @State private var ctagrFailures = 0
@@ -259,10 +260,6 @@ struct MapHomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             topControls
             if kind == .bus {
-                if settings.layerChipsVisible {
-                    MapLayerChips(settings: settings)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
                 if !settings.layerTipSeen {
                     LayerTipCallout(
                         onSettings: {
@@ -278,7 +275,43 @@ struct MapHomeView: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: kind)
-        .animation(.smooth(duration: 0.25), value: settings.layerChipsVisible)
+    }
+
+    /// The one place to choose which bus networks are on: a menu with a checkmark per network. Switching off
+    /// the last one is not possible, so the map is never empty.
+    private var layersMenu: some View {
+        Menu {
+            Toggle(isOn: Binding(
+                get: { settings.urbanBusEnabled },
+                set: { _ in settings.toggleBusLayer(consorcio: false) }
+            )) {
+                Label("Bus urbano", systemImage: "bus")
+            }
+            Toggle(isOn: Binding(
+                get: { settings.ctagrEnabled },
+                set: { _ in settings.toggleBusLayer(consorcio: true) }
+            )) {
+                Label("Consorcio", systemImage: "bus.doubledecker")
+            }
+        } label: {
+            Image(systemName: "square.3.layers.3d")
+                .foregroundStyle(Color.primary)
+                .frame(width: 40, height: 40)
+                .overlay(alignment: .topTrailing) {
+                    // A network is hidden: say so without opening the menu.
+                    if !(settings.urbanBusEnabled && settings.ctagrEnabled) {
+                        Circle().fill(BrandColor.ctagr).frame(width: 9, height: 9).offset(x: -5, y: 5)
+                    }
+                }
+        }
+        .menuActionDismissBehavior(.disabled)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffectID("layers", in: glassNamespace)
+        .sensoryFeedback(.selection, trigger: settings.urbanBusEnabled)
+        .sensoryFeedback(.selection, trigger: settings.ctagrEnabled)
+        .accessibilityLabel("Redes de bus")
+        .accessibilityValue(settings.urbanBusEnabled && settings.ctagrEnabled ? "Urbano y Consorcio" : (settings.ctagrEnabled ? "Solo Consorcio" : "Solo urbano"))
     }
 
     private var topControls: some View {
@@ -295,27 +328,7 @@ struct MapHomeView: View {
                 .allowsHitTesting(false)
 
             if kind == .bus {
-                Button {
-                    withAnimation(.smooth(duration: 0.25)) {
-                        settings.layerChipsVisible.toggle()
-                    }
-                } label: {
-                    Image(systemName: "square.3.layers.3d")
-                        .symbolVariant(settings.layerChipsVisible ? .fill : .none)
-                        .frame(width: 40, height: 40)
-                        .overlay(alignment: .topTrailing) {
-                            // Hidden chips must not hide that a network is filtered out.
-                            if !settings.layerChipsVisible && !(settings.urbanBusEnabled && settings.ctagrEnabled) {
-                                Circle().fill(BrandColor.ctagr).frame(width: 9, height: 9).offset(x: -4, y: 4)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectID("layers", in: glassNamespace)
-                .accessibilityLabel("Capas de bus")
-                .accessibilityValue(settings.layerChipsVisible ? "Visibles" : "Ocultas")
-                .accessibilityHint("Muestra u oculta los botones Urbano y Consorcio")
+                layersMenu
             }
 
             Button {
@@ -435,7 +448,8 @@ struct MapHomeView: View {
                 if let selectedCtagr {
                     settings.togglePreferredLine(lineId, for: selectedCtagr)
                 }
-            }
+            },
+            mode: $ctagrMode
         )
     }
 

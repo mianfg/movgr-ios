@@ -16,6 +16,7 @@ struct CtagrArrivalsView: View {
     var onSearch: () -> Void = {}
     var onClear: () -> Void = {}
     var onSelectLine: (String) -> Void
+    @Binding var mode: CtagrArrivalsMode
 
     private var services: [CtagrService] {
         guard let arrivals else { return [] }
@@ -124,8 +125,20 @@ struct CtagrArrivalsView: View {
 
     // MARK: List
 
-    @ViewBuilder
     var listContent: some View {
+        VStack(spacing: 10) {
+            if selected != nil {
+                Picker("Vista", selection: $mode) {
+                    ForEach(CtagrArrivalsMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            listBody
+        }
+    }
+
+    @ViewBuilder
+    private var listBody: some View {
         if selected == nil {
             VStack(spacing: 8) {
                 CtagrMark(size: 28)
@@ -138,6 +151,8 @@ struct CtagrArrivalsView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
+        } else if mode == .today, let selected {
+            CtagrTimetableView(stop: selected)
         } else if isLoading && arrivals == nil {
             HStack {
                 ProgressView()

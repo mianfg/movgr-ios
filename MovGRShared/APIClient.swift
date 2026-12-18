@@ -64,6 +64,11 @@ public actor APIClient {
         return try await get("/ctagr/llegadas/\(encoded)")
     }
 
+    public func getCtagrTimetable(_ stopId: String) async throws -> HorarioCtagr {
+        let encoded = stopId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? stopId
+        return try await get("/ctagr/horario/\(encoded)")
+    }
+
     public func getCtagrLines() async throws -> [LineaCtagr] {
         try await get("/ctagr/lineas")
     }
